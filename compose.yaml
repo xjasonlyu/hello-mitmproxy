@@ -11,11 +11,19 @@ services:
     volumes:
       - ./addons:/addons:ro
       - ./mitmproxy:/home/mitmproxy/.mitmproxy
+    healthcheck:
+      test: ["CMD", "test", "-s", "/home/mitmproxy/.mitmproxy/mitmproxy-ca-cert.pem"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 1h
 
   client:
     image: alpine:latest
     depends_on:
-      - mitmproxy
+      mitmproxy:
+        condition: service_healthy
+    volumes:
+      - ./mitmproxy:/mitmproxy:ro
     environment:
       http_proxy: http://mitmproxy:8080
       https_proxy: http://mitmproxy:8080
@@ -26,8 +34,7 @@ services:
         cert=/usr/local/share/ca-certificates/mitmproxy.crt
         if [ ! -s "$$cert" ]; then
           http_proxy= https_proxy= apk add --no-cache curl ca-certificates
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 \
-            http://mitm.it/cert/pem -o "$$cert"
+          cp /mitmproxy/mitmproxy-ca-cert.pem "$$cert"
           update-ca-certificates
         fi
         exec "$$@"
