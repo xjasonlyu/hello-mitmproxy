@@ -1,0 +1,35 @@
+services:
+  mitmproxy:
+    image: mitmproxy/mitmproxy:latest
+    command: >-
+      mitmweb
+      --web-host 0.0.0.0
+      --set web_password=mitmproxy
+      -s /addons/mock.py
+    ports:
+      - 127.0.0.1:8081:8081
+    volumes:
+      - ./addons:/addons:ro
+      - ./mitmproxy:/home/mitmproxy/.mitmproxy
+
+  client:
+    image: alpine:latest
+    depends_on:
+      - mitmproxy
+    environment:
+      http_proxy: http://mitmproxy:8080
+      https_proxy: http://mitmproxy:8080
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        cert=/usr/local/share/ca-certificates/mitmproxy.crt
+        if [ ! -s "$$cert" ]; then
+          http_proxy= https_proxy= apk add --no-cache curl ca-certificates
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 \
+            http://mitm.it/cert/pem -o "$$cert"
+          update-ca-certificates
+        fi
+        exec "$$@"
+      - --
+    command: ["tail", "-f", "/dev/null"]
